@@ -1,0 +1,1313 @@
+```html
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SORA Academy — Percorso Studio e Report PDF (Droni)</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF via CDN per generazione reale del file PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Animazione 3D per le Flashcard */
+    .perspective-1000 { perspective: 1000px; }
+    .transform-style-3d { transform-style: preserve-3d; }
+    .backface-hidden {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .rotate-y-180 { transform: rotateY(180deg); }
+    .card-inner {
+      transition: transform 0.55s cubic-bezier(0.4, 0.2, 0.2, 1);
+    }
+    .card-flipped .card-inner { transform: rotateY(180deg); }
+
+    /* Nascondi scrollbar orizzontale sui tab mobile */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Transizione morbida per gli accordion */
+    .accordion-content {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.35s ease, opacity 0.3s ease;
+      opacity: 0;
+    }
+    .accordion-item.open .accordion-content {
+      max-height: 1200px;
+      opacity: 1;
+    }
+    .accordion-item.open .accordion-chevron {
+      transform: rotate(180deg);
+    }
+    .accordion-chevron { transition: transform 0.25s ease; }
+
+    /* Stili dedicati per Stampa / Salva PDF di fallback */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      header, footer, .no-print, .tab-panel:not(#tab-report) {
+        display: none !important;
+      }
+      #tab-report {
+        display: block !important;
+      }
+      #report-preview-card {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+      }
+      #report-preview-card .print-dark {
+        color: #0f172a !important;
+      }
+      #report-preview-card .print-muted {
+        color: #475569 !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- ==================== HEADER COMPATTO E NAVIGAZIONE A TAB ==================== -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-lg no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-3 pb-0">
+      <div class="flex items-center justify-between gap-3">
+        <!-- Logo e Titolo -->
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-700 flex items-center justify-center text-white shadow-md shadow-cyan-500/20 shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>
+              <circle cx="5" cy="5" r="2.5"/>
+              <circle cx="19" cy="5" r="2.5"/>
+              <circle cx="5" cy="19" r="2.5"/>
+              <circle cx="19" cy="19" r="2.5"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white truncate leading-tight">
+              SORA Academy
+            </h1>
+            <p class="text-[11px] sm:text-xs text-cyan-300/80 truncate">
+              Percorso Studio & Report PDF (JARUS / EASA / ENAC)
+            </p>
+          </div>
+        </div>
+
+        <!-- Progresso Totale Compatto -->
+        <div class="flex items-center gap-3 shrink-0">
+          <div class="hidden sm:flex flex-col items-end min-w-[140px]">
+            <div class="flex items-center justify-between w-full text-[11px] mb-1">
+              <span class="font-medium text-slate-400">Avanzamento</span>
+              <span id="global-progress-text" class="font-bold text-cyan-400">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+              <div id="global-progress-bar" class="h-full bg-gradient-to-r from-cyan-400 to-blue-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <span id="global-progress-badge-mobile" class="sm:hidden px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+            0%
+          </span>
+        </div>
+      </div>
+
+      <!-- Barra di Navigazione a Tab -->
+      <nav class="mt-3 flex gap-1 overflow-x-auto no-scrollbar" aria-label="Navigazione principale">
+        <button data-tab="programma" class="tab-btn whitespace-nowrap px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-cyan-400 text-cyan-300 transition-colors flex items-center gap-1.5">
+          <span>📚</span> Programma
+        </button>
+        <button data-tab="simulatore" class="tab-btn whitespace-nowrap px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-white transition-colors flex items-center gap-1.5">
+          <span>🧮</span> Simulatore SORA
+        </button>
+        <button data-tab="flashcard" class="tab-btn whitespace-nowrap px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-white transition-colors flex items-center gap-1.5">
+          <span>🗂️</span> Flashcard
+        </button>
+        <button data-tab="quiz" class="tab-btn whitespace-nowrap px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-white transition-colors flex items-center gap-1.5">
+          <span>✅</span> Quiz
+        </button>
+        <button data-tab="report" class="tab-btn whitespace-nowrap px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-white transition-colors flex items-center gap-1.5">
+          <span>📄</span> Report PDF
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Notifica Toast Non-Bloccante (al posto di alert) -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 rounded-xl bg-slate-800 border border-cyan-500/40 text-white text-xs sm:text-sm font-medium shadow-2xl transition-all duration-300 no-print"></div>
+
+  <!-- ==================== CONTENUTO PRINCIPALE ==================== -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ==================== TAB 1: PROGRAMMA (4 MODULI) ==================== -->
+    <section id="tab-programma" class="tab-panel space-y-6">
+      <div class="bg-gradient-to-br from-slate-900 via-blue-950/70 to-slate-900 border border-cyan-500/20 p-5 sm:p-6 rounded-2xl shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="inline-block px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 rounded-full mb-2">
+            Percorso Istruttore & Operatore SORA
+          </span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white">Specific Operations Risk Assessment</h2>
+          <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl">
+            Spunta ogni argomento man mano che lo padroneggi. Al termine, vai nella scheda <strong class="text-cyan-300">Report PDF</strong> per inserire nominativo e livello e scaricare la scheda con le tue percentuali.
+          </p>
+        </div>
+        <button id="reset-progress-btn" type="button" class="self-start sm:self-auto px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors">
+          Azzera progressi
+        </button>
+      </div>
+
+      <!-- Riepilogo Rapido dei 4 Moduli -->
+      <div id="modules-summary-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+      <!-- Filtri Moduli -->
+      <div class="flex flex-wrap gap-2">
+        <button data-mod="all" class="mod-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-cyan-600 text-white shadow-sm">Mostra Tutti</button>
+        <button data-mod="mod1" class="mod-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Modulo 1: Basi</button>
+        <button data-mod="mod2" class="mod-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Modulo 2: I 10 Passi</button>
+        <button data-mod="mod3" class="mod-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Modulo 3: Casi Studio</button>
+        <button data-mod="mod4" class="mod-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800">Modulo 4: Istruttore</button>
+      </div>
+
+      <!-- Contenitore Moduli -->
+      <div id="modules-container" class="space-y-5"></div>
+    </section>
+
+    <!-- ==================== TAB 2: SIMULATORE SORA ==================== -->
+    <section id="tab-simulatore" class="tab-panel hidden space-y-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg">
+        <div class="mb-6">
+          <h2 class="text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
+            <span>🧮</span> Simulatore SORA (iGRC → fGRC → SAIL)
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">
+            Modifica i parametri dell'operazione per calcolare in tempo reale la classe di rischio a terra, l'effetto delle mitigazioni M1/M2/M3 e il livello SAIL risultante.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Input -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800">
+              <label for="sim-size" class="block text-sm font-semibold text-slate-200 mb-2">
+                1. Dimensione caratteristica / Energia cinetica del drone
+              </label>
+              <select id="sim-size" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                <option value="0">&lt; 1 m (es. ≤ 700 J — DJI Mini / Mavic / piccoli UAS)</option>
+                <option value="1" selected>1 – 3 m (es. ≤ 34 kJ — DJI Matrice 4T / M350 RTK)</option>
+                <option value="2">3 – 8 m (es. ≤ 1084 kJ — UAS medi / ala fissa)</option>
+                <option value="3">&gt; 8 m (es. &gt; 1084 kJ — grandi UAS)</option>
+              </select>
+            </div>
+
+            <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800">
+              <label for="sim-pop" class="block text-sm font-semibold text-slate-200 mb-2">
+                2. Densità di popolazione a terra (Scenario)
+              </label>
+              <select id="sim-pop" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                <option value="0">Area a terra controllata (accessi interdetti)</option>
+                <option value="1" selected>Area sparsamente popolata (campi, boschi, rurale)</option>
+                <option value="2">Area popolata (urbano, residenziale, commerciale)</option>
+                <option value="3">Assembramento di persone (eventi, piazze affollate)</option>
+              </select>
+            </div>
+
+            <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+              <h3 class="text-sm font-semibold text-slate-200">3. Mitigazioni del Rischio a Terra (Step 3)</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="sim-m1" class="block text-xs font-medium text-slate-400 mb-1">M1 — Strategiche</label>
+                  <select id="sim-m1" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                    <option value="0">Nessuna (0)</option>
+                    <option value="-1">Low (-1)</option>
+                    <option value="-2">Medium (-2)</option>
+                    <option value="-4">High (-4)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="sim-m2" class="block text-xs font-medium text-slate-400 mb-1">M2 — Paracadute C5/FTS</label>
+                  <select id="sim-m2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                    <option value="0">Nessuna (0)</option>
+                    <option value="-1">Medium (-1)</option>
+                    <option value="-2">High (-2)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="sim-m3" class="block text-xs font-medium text-slate-400 mb-1">M3 — Piano ERP</label>
+                  <select id="sim-m3" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                    <option value="1">Non conforme (+1)</option>
+                    <option value="0" selected>Base / Adequate (0)</option>
+                    <option value="-1">Robusto / Validato (-1)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800">
+              <label for="sim-arc" class="block text-sm font-semibold text-slate-200 mb-2">
+                4. Classe di Rischio in Aria Residua (Residual ARC)
+              </label>
+              <select id="sim-arc" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                <option value="0">ARC-a — Spazio aereo atipico / segregato</option>
+                <option value="1" selected>ARC-b — Basso rischio traffico con pilota</option>
+                <option value="2">ARC-c — Medio rischio (traffico VFR / controllato)</option>
+                <option value="3">ARC-d — Alto rischio (vicinanza aeroporti / TMA)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Risultati -->
+          <div class="lg:col-span-5 flex flex-col justify-between gap-4">
+            <div class="p-6 rounded-2xl bg-gradient-to-br from-blue-950/90 via-slate-900 to-slate-950 border border-cyan-500/30 text-white shadow-xl flex-1 flex flex-col justify-between space-y-5">
+              <div class="space-y-4">
+                <h3 class="text-xs font-bold uppercase tracking-widest text-cyan-400">Risultato Calcolo SORA</h3>
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700 text-center">
+                    <div class="text-xs text-slate-400">iGRC (Iniziale)</div>
+                    <div id="res-igrc" class="text-3xl font-black text-white mt-1">3</div>
+                  </div>
+                  <div class="p-3.5 rounded-xl bg-slate-900/80 border border-cyan-500/40 text-center">
+                    <div class="text-xs text-slate-400">fGRC (Finale)</div>
+                    <div id="res-fgrc" class="text-3xl font-black text-cyan-300 mt-1">3</div>
+                  </div>
+                </div>
+
+                <div class="p-5 rounded-2xl bg-slate-900/70 border border-slate-700/80 text-center">
+                  <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-2">Livello SAIL Risultante</div>
+                  <div id="res-sail-badge" class="inline-block px-5 py-2 rounded-full text-2xl font-black bg-emerald-600 text-white shadow-md">
+                    SAIL II
+                  </div>
+                  <p id="res-sail-desc" class="text-xs text-slate-300 mt-3 leading-relaxed"></p>
+                </div>
+              </div>
+
+              <div class="pt-4 border-t border-slate-800 text-xs text-slate-300 space-y-1.5">
+                <div class="flex justify-between">
+                  <span>Contenimento (Step 9):</span>
+                  <span id="res-containment" class="font-semibold text-cyan-300">Basic</span>
+                </div>
+                <div class="flex justify-between">
+                  <span>TMPR (Step 6):</span>
+                  <span id="res-tmpr" class="font-semibold text-cyan-300">Low (VLOS / VO)</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" data-preset="rural" class="preset-btn px-3 py-2.5 text-xs font-semibold rounded-xl bg-emerald-950/60 text-emerald-300 border border-emerald-700/60 hover:bg-emerald-900/60 transition-colors">
+                Preset: Caso A (Rurale)
+              </button>
+              <button type="button" data-preset="urban" class="preset-btn px-3 py-2.5 text-xs font-semibold rounded-xl bg-amber-950/60 text-amber-300 border border-amber-700/60 hover:bg-amber-900/60 transition-colors">
+                Preset: Caso B (Urbano C5)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: FLASHCARD 3D ==================== -->
+    <section id="tab-flashcard" class="tab-panel hidden space-y-6">
+      <div class="text-center max-w-xl mx-auto">
+        <h2 class="text-xl sm:text-2xl font-bold text-white">Flashcard SORA Interattive</h2>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">
+          Tocca la carta per girarla. Segna ogni carta come imparata per aggiornare la tua percentuale nel Report PDF.
+        </p>
+      </div>
+
+      <div class="max-w-xl mx-auto">
+        <div class="flex items-center justify-between text-xs font-semibold text-slate-400 mb-2">
+          <span id="fc-counter">Carta 1 di 12</span>
+          <span id="fc-learned-stat" class="text-cyan-400">Imparate: 0 / 12 (0%)</span>
+        </div>
+
+        <div id="flashcard-wrapper" class="perspective-1000 w-full h-72 sm:h-80 cursor-pointer select-none">
+          <div class="card-inner relative w-full h-full transform-style-3d">
+            <!-- Fronte -->
+            <div class="backface-hidden absolute inset-0 rounded-2xl bg-gradient-to-br from-blue-900 via-slate-900 to-cyan-950 text-white p-8 flex flex-col items-center justify-center text-center shadow-2xl border border-cyan-500/30">
+              <span class="text-[11px] uppercase tracking-widest text-cyan-300 font-bold mb-3">Termine / Acronimo</span>
+              <div id="fc-front" class="text-2xl sm:text-3xl font-extrabold tracking-tight">ConOps</div>
+              <span class="mt-6 text-[11px] text-slate-400">Tocca per vedere la definizione ↻</span>
+            </div>
+            <!-- Retro -->
+            <div class="backface-hidden rotate-y-180 absolute inset-0 rounded-2xl bg-slate-900 text-slate-100 p-8 flex flex-col items-center justify-center text-center shadow-2xl border-2 border-cyan-400">
+              <span class="text-[11px] uppercase tracking-widest text-cyan-400 font-bold mb-3">Definizione</span>
+              <div id="fc-back" class="text-sm sm:text-base leading-relaxed font-medium"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <button id="fc-toggle-learned" type="button" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs sm:text-sm font-bold transition-colors">
+            ✓ Segna come imparata
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 mt-3">
+          <button id="fc-prev" type="button" class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm font-semibold text-slate-200 hover:bg-slate-800 transition-colors">
+            ← Precedente
+          </button>
+          <button id="fc-shuffle" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 text-sm font-semibold text-slate-200 hover:bg-slate-700 transition-colors">
+            🔀 Mescola
+          </button>
+          <button id="fc-next" type="button" class="flex-1 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold shadow-sm transition-colors">
+            Successiva →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: QUIZ (12 DOMANDE) ==================== -->
+    <section id="tab-quiz" class="tab-panel hidden space-y-6">
+      <div class="max-w-3xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-8 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-bold text-white">Quiz di Autovalutazione SORA</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">12 domande tecniche. Il tuo miglior risultato viene salvato nel Report PDF.</p>
+          </div>
+          <div id="quiz-score-pill" class="px-3.5 py-1.5 rounded-full bg-cyan-500/15 text-cyan-300 text-xs font-bold border border-cyan-500/30">
+            Punteggio: 0 / 12
+          </div>
+        </div>
+
+        <div id="quiz-body"></div>
+
+        <div id="quiz-summary" class="hidden text-center py-8 space-y-4">
+          <div class="text-5xl">🎓</div>
+          <h3 class="text-2xl font-bold text-white">Quiz Completato!</h3>
+          <p id="quiz-final-text" class="text-slate-300 text-sm sm:text-base"></p>
+          <div class="flex flex-wrap justify-center gap-3 pt-2">
+            <button id="quiz-restart" type="button" class="px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold border border-slate-700 transition-colors">
+              Ricomincia Quiz
+            </button>
+            <button id="quiz-goto-report" type="button" class="px-6 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-bold shadow-md transition-colors">
+              Vai al Report PDF →
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: REPORT PDF ==================== -->
+    <section id="tab-report" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Dati del Pilota (SOLO 2 CAMPI ESSENZIALI) -->
+        <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-5 no-print">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 mb-2">
+              Esportazione Scheda
+            </span>
+            <h2 class="text-xl font-bold text-white">Dati Pilota per il Report PDF</h2>
+            <p class="text-xs text-slate-400 mt-1">
+              Inserisci solo nominativo e livello del pilota. Il PDF includerà automaticamente tutte le percentuali di superamento.
+            </p>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <label for="report-pilot-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                Nominativo del Pilota
+              </label>
+              <input
+                type="text"
+                id="report-pilot-name"
+                placeholder="Es. Luigi Capizzi"
+                class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
+              >
+            </div>
+
+            <div>
+              <label for="report-pilot-level" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                Livello del Pilota
+              </label>
+              <select
+                id="report-pilot-level"
+                class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
+              >
+                <option value="Allievo">Allievo</option>
+                <option value="Open A1-A3">Open A1-A3</option>
+                <option value="Open A2">Open A2</option>
+                <option value="Specific STS-01 VLOS">Specific STS-01 VLOS</option>
+                <option value="Specific STS-02 BVLOS">Specific STS-02 BVLOS</option>
+                <option value="Operatore/Esperto SORA">Operatore/Esperto SORA</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pt-2 space-y-2.5">
+            <button
+              id="btn-download-pdf"
+              type="button"
+              class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm shadow-lg shadow-cyan-600/20 flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+            >
+              <span>📄</span> Scarica Report PDF
+            </button>
+
+            <button
+              id="btn-print-pdf"
+              type="button"
+              class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
+            >
+              <span>🖨️</span> Stampa / Salva PDF (Fallback offline)
+            </button>
+          </div>
+        </div>
+
+        <!-- Anteprima Scheda di Valutazione -->
+        <div id="report-preview-card" class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-800">
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-widest text-cyan-400">
+                SORA Academy — Scheda di Avanzamento
+              </div>
+              <h3 class="text-2xl font-extrabold text-white mt-1 print-dark">
+                Report Competenze SORA
+              </h3>
+              <p id="preview-date" class="text-xs text-slate-400 mt-1 print-muted">Data: --/--/----</p>
+            </div>
+            <div class="sm:text-right">
+              <div class="text-[11px] uppercase tracking-wider text-slate-400 print-muted">Livello Raggiunto</div>
+              <div id="preview-overall-level" class="inline-block mt-1 px-3.5 py-1 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                Base
+              </div>
+            </div>
+          </div>
+
+          <!-- Dati Pilota in Anteprima -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-950/70 p-4 rounded-xl border border-slate-800">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold print-muted">Nominativo del Pilota</div>
+              <div id="preview-pilot-name" class="text-base font-bold text-white mt-0.5 print-dark">Non inserito</div>
+            </div>
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold print-muted">Livello del Pilota</div>
+              <div id="preview-pilot-level" class="text-base font-bold text-cyan-300 mt-0.5 print-dark">Allievo</div>
+            </div>
+          </div>
+
+          <!-- Percentuali di Superamento -->
+          <div id="report-bars-container" class="space-y-3.5"></div>
+
+          <!-- Media Complessiva -->
+          <div class="pt-5 border-t border-slate-800 flex items-center justify-between gap-4">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 print-muted">Percentuale Complessiva</div>
+              <div class="text-xs text-slate-500 print-muted">Media di Moduli, Flashcard e Quiz</div>
+            </div>
+            <div id="preview-overall-pct" class="text-4xl font-black text-cyan-400 print-dark">0%</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-slate-800/80 py-5 text-center text-xs text-slate-500 no-print">
+    SORA Academy — Percorso Studio & Report PDF (JARUS SORA / Reg. UE 2019/947 EASA-ENAC).
+  </footer>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 0. WRAPPER SICURO PER LOCALSTORAGE (CON FALLBACK IN MEMORIA)
+    // -------------------------------------------------------------------------
+    const memoryStorage = {};
+    function safeGetStorage(key) {
+      try {
+        return window.localStorage.getItem(key);
+      } catch (e) {
+        return Object.prototype.hasOwnProperty.call(memoryStorage, key) ? memoryStorage[key] : null;
+      }
+    }
+    function safeSetStorage(key, value) {
+      try {
+        window.localStorage.setItem(key, value);
+      } catch (e) {
+        memoryStorage[key] = String(value);
+      }
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        box.classList.add('hidden');
+      }, 3200);
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. STATO APPLICAZIONE (CARICATO IMMEDIATAMENTE, NESSUN LOGIN)
+    // -------------------------------------------------------------------------
+    const STATE_KEY = 'sora_academy_state_v2';
+    let appState = {
+      completedItems: {},
+      learnedFlashcards: {},
+      bestQuizScore: 0,
+      pilotName: '',
+      pilotLevel: 'Allievo'
+    };
+
+    try {
+      const saved = safeGetStorage(STATE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          appState = {
+            completedItems: parsed.completedItems || {},
+            learnedFlashcards: parsed.learnedFlashcards || {},
+            bestQuizScore: typeof parsed.bestQuizScore === 'number' ? parsed.bestQuizScore : 0,
+            pilotName: parsed.pilotName || '',
+            pilotLevel: parsed.pilotLevel || 'Allievo'
+          };
+        }
+      }
+    } catch (e) {
+      // Mantiene stato di default senza bloccare l'app
+    }
+
+    function saveState() {
+      try {
+        safeSetStorage(STATE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        // Ignora eventuali errori di serializzazione
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. DATI DEI 4 MODULI DI STUDIO
+    // -------------------------------------------------------------------------
+    const MODULES_DATA = [
+      {
+        id: 'mod1',
+        shortTitle: 'Modulo 1',
+        title: 'Modulo 1: Contesto Normativo e Modello Semantico',
+        subtitle: 'Reg. UE 2019/947, Categoria Specific, Robustness e Ruoli',
+        badge: 'Basi',
+        items: [
+          {
+            id: 'm1_1',
+            title: '1.1 Il Regolamento (UE) 2019/947 e la Categoria Specific',
+            content: 'Il quadro normativo europeo suddivide le operazioni UAS in <strong>Open</strong> (basso rischio), <strong>Specific</strong> (medio rischio) e <strong>Certified</strong> (alto rischio). Quando non rientri in Open (A1-A3, A2) né negli Scenari Standard (<strong>STS-01</strong> VLOS urbano / <strong>STS-02</strong> BVLOS rurale), serve un’Autorizzazione Operativa basata su analisi del rischio <strong>SORA</strong>.'
+          },
+          {
+            id: 'm1_2',
+            title: '1.2 Applicabilità della Metodologia SORA',
+            content: 'La SORA si applica alle operazioni nella Categoria Specific (es. BVLOS, droni fino a 25 kg o superiori, sorvoli urbani non coperti da STS). Non si applica invece alle operazioni che rientrano nei requisiti della categoria Certified.'
+          },
+          {
+            id: 'm1_3',
+            title: '1.3 Modello Semantico: Robustness (Integrity e Assurance)',
+            content: 'Ogni mitigazione è valutata tramite la <strong>Robustezza</strong>, unione di:<br>• <strong>Integrity:</strong> guadagno di sicurezza dichiarato.<br>• <strong>Assurance:</strong> livello di prova/evidenza che supporta la dichiarazione.<br>I tre livelli sono: <strong>Low</strong> (autodichiarazione), <strong>Medium</strong> (evidenze strutturate/test) e <strong>High</strong> (certificazione/verifica di terze parti).'
+          },
+          {
+            id: 'm1_4',
+            title: '1.4 Ruoli e Responsabilità',
+            content: 'Figure chiave: <strong>Operatore UAS</strong>, <strong>Accountable Manager</strong>, <strong>Pilota Remoto</strong>, <strong>Osservatore dello Spazio Aereo (VO)</strong>, <strong>Responsabile Manutenzione</strong>, <strong>Autorità Competente (ENAC)</strong> e <strong>JARUS</strong>.'
+          }
+        ]
+      },
+      {
+        id: 'mod2',
+        shortTitle: 'Modulo 2',
+        title: 'Modulo 2: I 10 Passi Operativi SORA',
+        subtitle: 'Dal ConOps al Portfolio di Sicurezza finale',
+        badge: '10 Step',
+        items: [
+          { id: 's1', title: 'Step 1 — ConOps (Concept of Operations)', content: 'Descrizione completa di drone, area operativa, <strong>Flight Geography</strong>, <strong>Contingency Volume</strong> e <strong>Ground Risk Buffer</strong>.' },
+          { id: 's2', title: 'Step 2 — Determinazione iGRC (Initial Ground Risk Class)', content: 'Incrocio nella matrice JARUS tra <strong>dimensione/energia cinetica</strong> del drone e <strong>densità di popolazione a terra</strong>.' },
+          { id: 's3', title: 'Step 3 — Mitigazioni M1, M2, M3 e fGRC', content: '<strong>M1:</strong> strategiche (densità/orari). <strong>M2:</strong> riduzione effetti impatto (<strong>paracadute C5 / FTS</strong>). <strong>M3:</strong> Piano di Risposta alle Emergenze (<strong>ERP</strong>). Risultato: <strong>Final GRC (fGRC)</strong>.' },
+          { id: 's4', title: 'Step 4 — Determinazione Initial ARC (Air Risk Class)', content: 'Classificazione spazio aereo da <strong>ARC-a</strong> (atipico/segregato) ad <strong>ARC-d</strong> (alta densità di traffico).' },
+          { id: 's5', title: 'Step 5 — Mitigazioni Strategiche in Aria e Residual ARC', content: 'Restrizioni temporali, fasce altimetriche, NOTAM o accordi con enti/traffico locale per abbassare l’ARC.' },
+          { id: 's6', title: 'Step 6 — TMPR (Tactical Mitigation Performance Requirements)', content: 'Mitigazioni tattiche in volo: <strong>VLOS</strong>, osservatori (VO), sistemi <em>Detect and Avoid</em>, ADS-B / transponder.' },
+          { id: 's7', title: 'Step 7 — Determinazione del SAIL (I – VI)', content: 'Incrocio tra <strong>fGRC</strong> e <strong>Residual ARC</strong> per determinare il livello <strong>SAIL da I a VI</strong>.' },
+          { id: 's8', title: 'Step 8 — Identificazione dei 24 OSO', content: 'Analisi dei <strong>24 Operational Safety Objectives</strong> (tecnici, esterni, umani, ambientali) con robustezza <strong>O / L / M / H</strong> in base al SAIL.' },
+          { id: 's9', title: 'Step 9 — Adjacent Area e Containment', content: 'Valutazione del contenimento in caso di uscita dal volume operativo (<strong>Basic</strong> o <strong>Enhanced Containment</strong>).' },
+          { id: 's10', title: 'Step 10 — Portfolio di Sicurezza Completo', content: 'Raccolta finale per ENAC: ConOps, SORA, Manuale delle Operazioni (OM) ed evidenze di conformità OSO.' }
+        ]
+      },
+      {
+        id: 'mod3',
+        shortTitle: 'Modulo 3',
+        title: 'Modulo 3: Esercitazioni Pratiche (Casi Studio)',
+        subtitle: 'Scenario A (Rurale SAIL II) e Scenario B (Urbano C5/FTS SAIL II-III)',
+        badge: 'Pratica',
+        items: [
+          {
+            id: 'm3_1',
+            title: 'Scenario A — Area Rurale / Agricola (SAIL II)',
+            content: 'Ispezione o BVLOS su area sparsamente popolata con parziale perimetrazione. Drone classe 1–3 m (iGRC = 3), M1 Low (-1), M3 Adequate (0), ARC-b → <strong>fGRC = 2–3, SAIL II</strong>.'
+          },
+          {
+            id: 'm3_2',
+            title: 'Scenario B — Area Urbana con Paracadute C5 / FTS (SAIL II/III)',
+            content: 'Volo in area urbana popolata con drone classe 1–3 m (es. Matrice 4T) dotato di <strong>paracadute C5 / FTS</strong>. iGRC = 4, M2 Medium (-1) / High (-2), M3 robusto (-1), ARC-b/c → <strong>SAIL II / III</strong>.'
+          }
+        ]
+      },
+      {
+        id: 'mod4',
+        shortTitle: 'Modulo 4',
+        title: 'Modulo 4: Preparazione Didattica (Istruttore SORA)',
+        subtitle: 'Come spiegare la SORA, struttura lezione tipo ed errori tipici',
+        badge: 'Didattica',
+        items: [
+          {
+            id: 'm4_1',
+            title: '4.1 Struttura della Lezione Tipo (20% / 50% / 30%)',
+            content: '• <strong>20%</strong> Normativa & Glossario (ConOps, Integrity/Assurance).<br>• <strong>50%</strong> Esercitazione guidata su iGRC → fGRC → ARC → SAIL → OSO.<br>• <strong>30%</strong> Analisi di casi d’errore tipici.'
+          },
+          {
+            id: 'm4_2',
+            title: '4.2 Errori Tipici da Evitare',
+            content: '• Confondere <strong>Contingency Volume</strong> con <strong>Ground Risk Buffer</strong>.<br>• Sottovalutare gli <strong>OSO del fattore umano</strong>.<br>• Dichiarare M1/M2 senza evidenze adeguate al livello di <em>Assurance</em>.'
+          }
+        ]
+      }
+    ];
+
+    // -------------------------------------------------------------------------
+    // 3. CALCOLO PERCENTUALI (USATO IN HEADER, MODULI E REPORT PDF)
+    // -------------------------------------------------------------------------
+    const FLASHCARDS = [
+      { front: 'ConOps', back: 'Concept of Operations (Step 1): descrive nel dettaglio l’operazione, il drone, l’ambiente, le procedure e i volumi di volo.' },
+      { front: 'iGRC', back: 'Initial Ground Risk Class (Step 2): rischio intrinseco a terra calcolato incrociando dimensione/energia del drone e densità di popolazione.' },
+      { front: 'fGRC', back: 'Final Ground Risk Class (Step 3): rischio residuo a terra dopo l’applicazione delle mitigazioni M1, M2 ed M3.' },
+      { front: 'M1 / M2 / M3', back: 'M1 = mitigazioni strategiche (densità/orari), M2 = riduzione effetti impatto (paracadute C5/FTS), M3 = piano di emergenza ERP.' },
+      { front: 'ARC', back: 'Air Risk Class (Step 4–5): classe di rischio collisione in aria, da ARC-a (atipico/segregato) ad ARC-d (alta densità).' },
+      { front: 'TMPR', back: 'Tactical Mitigation Performance Requirements (Step 6): requisiti per mitigazioni tattiche in volo (VLOS, VO, Detect & Avoid).' },
+      { front: 'SAIL', back: 'Specific Assurance and Integrity Level (Step 7): livello da I a VI che incrocia fGRC e Residual ARC.' },
+      { front: 'OSO', back: 'Operational Safety Objectives (Step 8): i 24 obiettivi di sicurezza operativa scalati in base al SAIL (O, L, M, H).' },
+      { front: 'Integrity', back: 'Il guadagno di sicurezza dichiarato da una determinata mitigazione o requisito.' },
+      { front: 'Assurance', back: 'Il livello di prova o evidenza che supporta e dimostra la veridicità dell’Integrity dichiarata.' },
+      { front: 'Ground Risk Buffer', back: 'Area cuscinetto a terra che circonda il Contingency Volume per proteggere terze persone da un eventuale impatto.' },
+      { front: 'Contingency Volume', back: 'Volume esterno alla Flight Geography che fornisce margine per manovre correttive in caso di deviazione.' }
+    ];
+
+    const QUIZ_QUESTIONS = [
+      { q: 'Nel modello semantico SORA, cosa rappresenta la differenza tra Integrity e Assurance?', options: ['Integrity è il peso del drone, Assurance è la polizza.', 'Integrity è il guadagno di sicurezza dichiarato, Assurance è il livello di prova che lo supporta.', 'Integrity riguarda solo l’aria, Assurance solo la terra.', 'Sono sinonimi.'], correct: 1, exp: 'Integrity indica l’efficacia dichiarata; Assurance il livello di evidenza che la dimostra.' },
+      { q: 'Quale mitigazione comprende l’uso di un paracadute balistico certificato C5 / FTS?', options: ['M1 (Strategiche)', 'M2 (Riduzione effetti dell’impatto)', 'M3 (ERP)', 'TMPR'], correct: 1, exp: 'M2 riduce gli effetti dell’impatto a terra (es. paracadute C5 o FTS).' },
+      { q: 'Quali due parametri incrocia la matrice SAIL allo Step 7?', options: ['iGRC e Initial ARC', 'Massa e quota massima', 'fGRC e Residual ARC', 'M1 ed M2'], correct: 2, exp: 'Il SAIL si ottiene incrociando fGRC (GRC Finale) con Residual ARC.' },
+      { q: 'Quanti sono gli OSO ufficiali nello Step 8 di SORA?', options: ['10', '16', '24', '32'], correct: 2, exp: 'La metodologia SORA definisce 24 Operational Safety Objectives.' },
+      { q: 'Cosa definisce lo Step 9 di SORA?', options: ['Calcolo iGRC', 'Containment verso aree adiacenti e spazi aerei', 'Scelta del pilota', 'Assicurazione RC'], correct: 1, exp: 'Lo Step 9 valuta il contenimento (Basic o Enhanced) per evitare uscite dal volume operativo.' },
+      { q: 'Qual è la differenza tra Flight Geography e Contingency Volume?', options: ['Nessuna.', 'Flight Geography è il volume nominale; Contingency Volume è il margine per manovre correttive.', 'Contingency Volume è a terra.', 'Riguardano solo voli notturni.'], correct: 1, exp: 'Il Contingency Volume circonda la Flight Geography e assorbe eventuali deviazioni.' },
+      { q: 'Cosa indica l’acronimo M3 nello Step 3?', options: ['Piano di Risposta alle Emergenze (ERP)', 'Manutenzione trimestrale', 'Minima quota', 'Mitigazione radar'], correct: 0, exp: 'M3 è l’Emergency Response Plan (ERP).' },
+      { q: 'Quale robustezza richiede tipicamente verifica/certificazione di terze parti?', options: ['Optional', 'Low', 'Medium', 'High'], correct: 3, exp: 'Il livello High richiede il massimo rigore di evidenza, spesso con verifica di terze parti.' },
+      { q: 'Cos’è ARC-a nello Step 4?', options: ['Aeroporto molto trafficato', 'Spazio aereo atipico o segregato', 'Area urbana popolata', 'Area agricola'], correct: 1, exp: 'ARC-a indica uno spazio aereo atipico o segregato con rischio di collisione trascurabile.' },
+      { q: 'Cosa viene assemblato nello Step 10 (Portfolio di Sicurezza)?', options: ['Solo la polizza RC', 'ConOps, SORA completa, Manuale Operazioni ed evidenze OSO', 'Solo foto del drone', 'Registro voli Open'], correct: 1, exp: 'Il Portfolio raccoglie tutta la documentazione per l’Autorità Competente (ENAC).' },
+      { q: 'Che cos’è il TMPR (Step 6)?', options: ['Tactical Mitigation Performance Requirements', 'Tempo Massimo di Rotta', 'Tassa Registrazione Operatore', 'Tipo Motore'], correct: 0, exp: 'TMPR definisce le prestazioni richieste alle mitigazioni tattiche in volo (VLOS, VO, DAA).' },
+      { q: 'Quale regola è consigliata per la lezione tipo SORA?', options: ['100% teoria', '20% Normativa/Glossario, 50% Pratica, 30% Errori tipici', '50% video, 50% pausa', '80% quiz, 20% glossario'], correct: 1, exp: 'La regola 20/50/30% bilancia teoria, pratica sulle matrici e analisi degli errori.' }
+    ];
+
+    function getModuleProgress(mod) {
+      const total = mod.items.length;
+      const done = mod.items.filter(i => !!appState.completedItems[i.id]).length;
+      return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
+    }
+
+    function getAllStats() {
+      const modStats = MODULES_DATA.map(m => ({
+        id: m.id,
+        label: m.shortTitle,
+        fullLabel: m.title,
+        ...getModuleProgress(m)
+      }));
+
+      const totalModItems = modStats.reduce((a, b) => a + b.total, 0);
+      const doneModItems = modStats.reduce((a, b) => a + b.done, 0);
+      const modOverallPct = totalModItems ? Math.round((doneModItems / totalModItems) * 100) : 0;
+
+      const fcTotal = FLASHCARDS.length;
+      const fcDone = FLASHCARDS.filter(f => !!appState.learnedFlashcards[f.front]).length;
+      const fcPct = fcTotal ? Math.round((fcDone / fcTotal) * 100) : 0;
+
+      const quizPct = Math.round((appState.bestQuizScore / QUIZ_QUESTIONS.length) * 100);
+
+      // Media complessiva: Moduli (60%) + Flashcard (20%) + Quiz (20%) oppure media semplice
+      const overallPct = Math.round((modOverallPct + fcPct + quizPct) / 3);
+
+      let overallLevel = 'Base';
+      if (overallPct >= 80) overallLevel = 'Avanzato';
+      else if (overallPct >= 45) overallLevel = 'Intermedio';
+
+      return { modStats, modOverallPct, fcDone, fcTotal, fcPct, quizPct, overallPct, overallLevel };
+    }
+
+    function updateAllProgressUI() {
+      const s = getAllStats();
+
+      // Header
+      document.getElementById('global-progress-text').textContent = `${s.overallPct}%`;
+      document.getElementById('global-progress-bar').style.width = `${s.overallPct}%`;
+      document.getElementById('global-progress-badge-mobile').textContent = `${s.overallPct}%`;
+
+      // Griglia riepilogo Moduli
+      const grid = document.getElementById('modules-summary-grid');
+      grid.innerHTML = s.modStats.map(ms => `
+        <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-bold text-slate-200">${ms.label}</span>
+            <span class="font-bold text-cyan-400">${ms.pct}%</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full bg-gradient-to-r from-cyan-400 to-blue-600 rounded-full transition-all duration-300" style="width:${ms.pct}%"></div>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-1">${ms.done} di ${ms.total} completati</div>
+        </div>
+      `).join('');
+
+      // Statistica flashcard
+      document.getElementById('fc-learned-stat').textContent = `Imparate: ${s.fcDone} / ${s.fcTotal} (${s.fcPct}%)`;
+
+      // Anteprima Report PDF
+      renderReportPreview(s);
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. RENDERING MODULI DI STUDIO
+    // -------------------------------------------------------------------------
+    let currentModFilter = 'all';
+
+    function renderModules() {
+      const container = document.getElementById('modules-container');
+      container.innerHTML = '';
+
+      MODULES_DATA.forEach((mod, modIdx) => {
+        if (currentModFilter !== 'all' && currentModFilter !== mod.id) return;
+        const prog = getModuleProgress(mod);
+
+        const modEl = document.createElement('div');
+        modEl.className = 'bg-slate-900 border border-slate-800 rounded-2xl shadow-md overflow-hidden';
+
+        let itemsHtml = '<div class="divide-y divide-slate-800/80">';
+        mod.items.forEach((item, idx) => {
+          const isChecked = !!appState.completedItems[item.id];
+          const isOpen = modIdx === 0 && idx === 0;
+          itemsHtml += `
+            <div class="accordion-item ${isOpen ? 'open' : ''}">
+              <div class="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-slate-800/40 transition-colors">
+                <div class="flex items-center gap-3 flex-1 min-w-0">
+                  <input type="checkbox" data-item-id="${item.id}" ${isChecked ? 'checked' : ''} class="item-check w-5 h-5 rounded border-slate-600 bg-slate-950 text-cyan-500 focus:ring-cyan-500 cursor-pointer shrink-0">
+                  <button type="button" class="accordion-toggle text-left flex-1 text-sm sm:text-base font-semibold ${isChecked ? 'line-through text-slate-500' : 'text-slate-100'}">
+                    ${item.title}
+                  </button>
+                </div>
+                <button type="button" class="accordion-toggle p-1.5 text-slate-400 hover:text-white shrink-0" aria-label="Espandi">
+                  <svg class="accordion-chevron w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                  </svg>
+                </button>
+              </div>
+              <div class="accordion-content">
+                <div class="px-5 pb-4 pl-12 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  ${item.content}
+                </div>
+              </div>
+            </div>
+          `;
+        });
+        itemsHtml += '</div>';
+
+        modEl.innerHTML = `
+          <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-950/40">
+            <div>
+              <span class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 mb-1">${mod.badge}</span>
+              <h3 class="text-base sm:text-lg font-bold text-white">${mod.title}</h3>
+              <p class="text-xs text-slate-400">${mod.subtitle}</p>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-cyan-300 border border-slate-700">
+              ${prog.pct}% (${prog.done}/${prog.total})
+            </span>
+          </div>
+          ${itemsHtml}
+        `;
+        container.appendChild(modEl);
+      });
+
+      container.querySelectorAll('.accordion-toggle').forEach(btn => {
+        btn.addEventListener('click', () => {
+          btn.closest('.accordion-item').classList.toggle('open');
+        });
+      });
+
+      container.querySelectorAll('.item-check').forEach(chk => {
+        chk.addEventListener('change', (e) => {
+          const id = e.target.getAttribute('data-item-id');
+          appState.completedItems[id] = e.target.checked;
+          saveState();
+          renderModules();
+          updateAllProgressUI();
+        });
+      });
+    }
+
+    document.querySelectorAll('.mod-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentModFilter = btn.getAttribute('data-mod');
+        document.querySelectorAll('.mod-filter-btn').forEach(b => {
+          b.className = 'mod-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800';
+        });
+        btn.className = 'mod-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-cyan-600 text-white shadow-sm';
+        renderModules();
+      });
+    });
+
+    document.getElementById('reset-progress-btn').addEventListener('click', () => {
+      appState.completedItems = {};
+      appState.learnedFlashcards = {};
+      appState.bestQuizScore = 0;
+      saveState();
+      renderModules();
+      renderFlashcard();
+      qIndex = 0;
+      qScore = 0;
+      renderQuizQuestion();
+      updateAllProgressUI();
+      showToast('Progressi azzerati correttamente.');
+    });
+
+    // -------------------------------------------------------------------------
+    // 5. SIMULATORE SORA
+    // -------------------------------------------------------------------------
+    const IGRC_MATRIX = [
+      [1, 2, 3, 4],
+      [2, 3, 4, 5],
+      [4, 5, 6, 8],
+      [7, 8, 9, 10]
+    ];
+    const SAIL_MATRIX = {
+      1: ['I', 'II', 'IV', 'VI'],
+      2: ['I', 'II', 'IV', 'VI'],
+      3: ['II', 'II', 'IV', 'VI'],
+      4: ['III', 'III', 'IV', 'VI'],
+      5: ['IV', 'IV', 'IV', 'VI'],
+      6: ['V', 'V', 'V', 'VI'],
+      7: ['VI', 'VI', 'VI', 'VI']
+    };
+    const SAIL_INFO = {
+      'I': { color: 'bg-emerald-600', desc: 'Rischio molto basso: quasi tutti gli OSO sono Optional o Low.' },
+      'II': { color: 'bg-emerald-500', desc: 'Rischio basso/medio: la maggior parte degli OSO richiede robustezza Low o Optional.' },
+      'III': { color: 'bg-amber-500', desc: 'Rischio medio: diversi OSO salgono a robustezza Medium con evidenze/test.' },
+      'IV': { color: 'bg-orange-500', desc: 'Rischio medio-alto: molti OSO Medium e alcuni High.' },
+      'V': { color: 'bg-rose-600', desc: 'Rischio alto: numerosi OSO High e verifica di terze parti.' },
+      'VI': { color: 'bg-red-700', desc: 'Rischio molto alto: quasi tutti gli OSO High, vicino a Certified.' },
+      'Certified': { color: 'bg-purple-700', desc: 'fGRC > 7: supera i limiti SORA ed è soggetto a Categoria Certified.' }
+    };
+
+    function calculateSORA() {
+      const size = parseInt(document.getElementById('sim-size').value, 10);
+      const pop = parseInt(document.getElementById('sim-pop').value, 10);
+      const m1 = parseInt(document.getElementById('sim-m1').value, 10);
+      const m2 = parseInt(document.getElementById('sim-m2').value, 10);
+      const m3 = parseInt(document.getElementById('sim-m3').value, 10);
+      const arc = parseInt(document.getElementById('sim-arc').value, 10);
+
+      const igrc = IGRC_MATRIX[pop][size];
+      const fgrc = Math.max(IGRC_MATRIX[0][size], Math.min(igrc + m1 + m2 + m3, 10));
+      const sail = fgrc <= 7 ? SAIL_MATRIX[fgrc][arc] : 'Certified';
+
+      document.getElementById('res-igrc').textContent = igrc;
+      document.getElementById('res-fgrc').textContent = fgrc;
+      const badge = document.getElementById('res-sail-badge');
+      badge.textContent = sail === 'Certified' ? 'Oltre SORA / Certified' : `SAIL ${sail}`;
+      badge.className = `inline-block px-5 py-2 rounded-full text-xl sm:text-2xl font-black text-white shadow-md ${SAIL_INFO[sail].color}`;
+      document.getElementById('res-sail-desc').textContent = SAIL_INFO[sail].desc;
+      document.getElementById('res-containment').textContent = (pop >= 2 || sail === 'V' || sail === 'VI' || sail === 'Certified') ? 'Enhanced Containment' : 'Basic Containment';
+      document.getElementById('res-tmpr').textContent = ['No requirement', 'Low (VLOS / VO)', 'Medium (DAA)', 'High (Certified DAA)'][arc];
+    }
+
+    ['sim-size', 'sim-pop', 'sim-m1', 'sim-m2', 'sim-m3', 'sim-arc'].forEach(id => {
+      document.getElementById(id).addEventListener('change', calculateSORA);
+    });
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.getAttribute('data-preset') === 'rural') {
+          document.getElementById('sim-size').value = '1';
+          document.getElementById('sim-pop').value = '1';
+          document.getElementById('sim-m1').value = '-1';
+          document.getElementById('sim-m2').value = '0';
+          document.getElementById('sim-m3').value = '0';
+          document.getElementById('sim-arc').value = '1';
+        } else {
+          document.getElementById('sim-size').value = '1';
+          document.getElementById('sim-pop').value = '2';
+          document.getElementById('sim-m1').value = '-1';
+          document.getElementById('sim-m2').value = '-1';
+          document.getElementById('sim-m3').value = '-1';
+          document.getElementById('sim-arc').value = '1';
+        }
+        calculateSORA();
+      });
+    });
+
+    // -------------------------------------------------------------------------
+    // 6. FLASHCARD 3D
+    // -------------------------------------------------------------------------
+    let fcIndex = 0;
+    const fcWrapper = document.getElementById('flashcard-wrapper');
+
+    function renderFlashcard() {
+      fcWrapper.classList.remove('card-flipped');
+      const card = FLASHCARDS[fcIndex];
+      const isLearned = !!appState.learnedFlashcards[card.front];
+      setTimeout(() => {
+        document.getElementById('fc-front').textContent = card.front;
+        document.getElementById('fc-back').textContent = card.back;
+        document.getElementById('fc-counter').textContent = `Carta ${fcIndex + 1} di ${FLASHCARDS.length}`;
+      }, 120);
+
+      const btn = document.getElementById('fc-toggle-learned');
+      if (isLearned) {
+        btn.textContent = '✓ Imparata (tocca per rimuovere)';
+        btn.className = 'w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white border border-emerald-500 text-xs sm:text-sm font-bold transition-colors';
+      } else {
+        btn.textContent = '✓ Segna come imparata';
+        btn.className = 'w-full py-2.5 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs sm:text-sm font-bold transition-colors';
+      }
+    }
+
+    fcWrapper.addEventListener('click', () => fcWrapper.classList.toggle('card-flipped'));
+    document.getElementById('fc-toggle-learned').addEventListener('click', () => {
+      const term = FLASHCARDS[fcIndex].front;
+      appState.learnedFlashcards[term] = !appState.learnedFlashcards[term];
+      saveState();
+      renderFlashcard();
+      updateAllProgressUI();
+    });
+    document.getElementById('fc-prev').addEventListener('click', () => {
+      fcIndex = (fcIndex - 1 + FLASHCARDS.length) % FLASHCARDS.length;
+      renderFlashcard();
+    });
+    document.getElementById('fc-next').addEventListener('click', () => {
+      fcIndex = (fcIndex + 1) % FLASHCARDS.length;
+      renderFlashcard();
+    });
+    document.getElementById('fc-shuffle').addEventListener('click', () => {
+      for (let i = FLASHCARDS.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [FLASHCARDS[i], FLASHCARDS[j]] = [FLASHCARDS[j], FLASHCARDS[i]];
+      }
+      fcIndex = 0;
+      renderFlashcard();
+    });
+
+    // -------------------------------------------------------------------------
+    // 7. QUIZ (12 DOMANDE)
+    // -------------------------------------------------------------------------
+    let qIndex = 0;
+    let qScore = 0;
+    let qAnswered = false;
+
+    function renderQuizQuestion() {
+      const body = document.getElementById('quiz-body');
+      const summary = document.getElementById('quiz-summary');
+
+      if (qIndex >= QUIZ_QUESTIONS.length) {
+        body.classList.add('hidden');
+        summary.classList.remove('hidden');
+        if (qScore > appState.bestQuizScore) {
+          appState.bestQuizScore = qScore;
+          saveState();
+          updateAllProgressUI();
+        }
+        const pct = Math.round((qScore / QUIZ_QUESTIONS.length) * 100);
+        const bestPct = Math.round((appState.bestQuizScore / QUIZ_QUESTIONS.length) * 100);
+        document.getElementById('quiz-final-text').innerHTML =
+          `Hai ottenuto <strong>${qScore}/${QUIZ_QUESTIONS.length} (${pct}%)</strong>.<br><span class="text-xs text-slate-400">Miglior punteggio salvato per il Report PDF: ${appState.bestQuizScore}/${QUIZ_QUESTIONS.length} (${bestPct}%)</span>`;
+        return;
+      }
+
+      body.classList.remove('hidden');
+      summary.classList.add('hidden');
+      qAnswered = false;
+      const item = QUIZ_QUESTIONS[qIndex];
+      document.getElementById('quiz-score-pill').textContent = `Punteggio: ${qScore} / ${QUIZ_QUESTIONS.length}`;
+
+      let html = `
+        <div class="mb-3 text-xs font-bold uppercase tracking-wider text-cyan-400">Domanda ${qIndex + 1} di ${QUIZ_QUESTIONS.length}</div>
+        <h3 class="text-base sm:text-lg font-bold text-white mb-5">${item.q}</h3>
+        <div class="space-y-2.5">
+      `;
+      item.options.forEach((opt, i) => {
+        html += `<button type="button" data-opt="${i}" class="quiz-opt w-full text-left px-4 py-3.5 rounded-xl border border-slate-700 bg-slate-950/70 hover:bg-slate-800 hover:border-cyan-400 text-sm text-slate-100 font-medium transition-all">${opt}</button>`;
+      });
+      html += `
+        </div>
+        <div id="quiz-feedback" class="hidden mt-5 p-4 rounded-xl text-sm leading-relaxed"></div>
+        <div class="mt-6 flex justify-end">
+          <button id="quiz-next-btn" type="button" class="hidden px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-bold transition-colors">Prossima domanda →</button>
+        </div>
+      `;
+      body.innerHTML = html;
+
+      body.querySelectorAll('.quiz-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (qAnswered) return;
+          qAnswered = true;
+          const chosen = parseInt(btn.getAttribute('data-opt'), 10);
+          const fb = document.getElementById('quiz-feedback');
+          body.querySelectorAll('.quiz-opt').forEach((b, idx) => {
+            b.disabled = true;
+            if (idx === item.correct) b.classList.add('border-emerald-500', 'bg-emerald-950/60', 'text-emerald-200');
+            else if (idx === chosen) b.classList.add('border-rose-500', 'bg-rose-950/60', 'text-rose-200');
+          });
+          if (chosen === item.correct) {
+            qScore++;
+            fb.className = 'mt-5 p-4 rounded-xl text-sm bg-emerald-950/50 text-emerald-200 border border-emerald-700';
+            fb.innerHTML = `<strong>Corretto!</strong> ${item.exp}`;
+          } else {
+            fb.className = 'mt-5 p-4 rounded-xl text-sm bg-rose-950/50 text-rose-200 border border-rose-700';
+            fb.innerHTML = `<strong>Risposta errata.</strong> ${item.exp}`;
+          }
+          fb.classList.remove('hidden');
+          document.getElementById('quiz-next-btn').classList.remove('hidden');
+          document.getElementById('quiz-score-pill').textContent = `Punteggio: ${qScore} / ${QUIZ_QUESTIONS.length}`;
+        });
+      });
+      document.getElementById('quiz-next-btn').addEventListener('click', () => {
+        qIndex++;
+        renderQuizQuestion();
+      });
+    }
+
+    document.getElementById('quiz-restart').addEventListener('click', () => {
+      qIndex = 0;
+      qScore = 0;
+      renderQuizQuestion();
+    });
+    document.getElementById('quiz-goto-report').addEventListener('click', () => {
+      switchTab('report');
+    });
+
+    // -------------------------------------------------------------------------
+    // 8. REPORT PDF (ANTEPRIMA + GENERAZIONE jsPDF + FALLBACK STAMPA)
+    // -------------------------------------------------------------------------
+    const nameInput = document.getElementById('report-pilot-name');
+    const levelInput = document.getElementById('report-pilot-level');
+
+    nameInput.value = appState.pilotName;
+    levelInput.value = appState.pilotLevel;
+
+    function getTodayIT() {
+      return new Date().toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+
+    function renderReportPreview(stats) {
+      const s = stats || getAllStats();
+      const pilotName = (nameInput.value || '').trim() || 'Non inserito';
+      const pilotLevel = levelInput.value || 'Allievo';
+
+      document.getElementById('preview-date').textContent = `Data di compilazione: ${getTodayIT()}`;
+      document.getElementById('preview-pilot-name').textContent = pilotName;
+      document.getElementById('preview-pilot-level').textContent = pilotLevel;
+      document.getElementById('preview-overall-pct').textContent = `${s.overallPct}%`;
+      document.getElementById('preview-overall-level').textContent = `Livello: ${s.overallLevel}`;
+
+      const rows = [
+        ...s.modStats.map(m => ({ label: m.label, detail: `${m.done}/${m.total} argomenti`, pct: m.pct, color: 'from-cyan-400 to-blue-600' })),
+        { label: 'Flashcard studiate', detail: `${s.fcDone}/${s.fcTotal} carte`, pct: s.fcPct, color: 'from-sky-400 to-indigo-500' },
+        { label: 'Quiz di autovalutazione', detail: `Miglior punteggio: ${appState.bestQuizScore}/${QUIZ_QUESTIONS.length}`, pct: s.quizPct, color: 'from-emerald-400 to-cyan-500' }
+      ];
+
+      document.getElementById('report-bars-container').innerHTML = rows.map(r => `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs sm:text-sm">
+            <span class="font-semibold text-slate-200 print-dark">${r.label} <span class="text-xs font-normal text-slate-500 print-muted">(${r.detail})</span></span>
+            <span class="font-bold text-cyan-300 print-dark">${r.pct}%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+            <div class="h-full bg-gradient-to-r ${r.color} rounded-full transition-all duration-300" style="width:${r.pct}%"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    nameInput.addEventListener('input', () => {
+      appState.pilotName = nameInput.value;
+      saveState();
+      renderReportPreview();
+    });
+    levelInput.addEventListener('change', () => {
+      appState.pilotLevel = levelInput.value;
+      saveState();
+      renderReportPreview();
+    });
+
+    // Generazione PDF Reale tramite jsPDF
+    document.getElementById('btn-download-pdf').addEventListener('click', () => {
+      const pilotName = (nameInput.value || '').trim();
+      if (!pilotName) {
+        showToast('Inserisci il Nominativo del Pilota prima di scaricare il PDF.');
+        nameInput.focus();
+        return;
+      }
+
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast('jsPDF non disponibile offline: avvio Stampa / Salva PDF...');
+        setTimeout(() => window.print(), 400);
+        return;
+      }
+
+      try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const s = getAllStats();
+        const pilotLevel = levelInput.value;
+        const dateStr = getTodayIT();
+
+        // Header Blu Aviazione
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, 210, 36, 'F');
+        doc.setFillColor(6, 182, 212);
+        doc.rect(0, 36, 210, 2, 'F');
+
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(20);
+        doc.text('SORA Academy', 15, 16);
+        doc.setFontSize(11);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(186, 230, 253);
+        doc.text('Scheda di Avanzamento — Metodologia JARUS / EASA / ENAC', 15, 24);
+        doc.setFontSize(9);
+        doc.text(`Data: ${dateStr}`, 195, 24, { align: 'right' });
+
+        // Riquadro Dati Pilota
+        doc.setFillColor(241, 245, 249);
+        doc.roundedRect(15, 48, 180, 26, 3, 3, 'F');
+        doc.setDrawColor(203, 213, 225);
+        doc.roundedRect(15, 48, 180, 26, 3, 3, 'S');
+
+        doc.setTextColor(100, 116, 139);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'bold');
+        doc.text('NOMINATIVO DEL PILOTA', 21, 56);
+        doc.text('LIVELLO DEL PILOTA', 115, 56);
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFontSize(13);
+        doc.text(pilotName, 21, 65);
+        doc.setTextColor(2, 132, 199);
+        doc.text(pilotLevel, 115, 65);
+
+        // Titolo Tabella Percentuali
+        doc.setTextColor(15, 23, 42);
+        doc.setFontSize(12);
+        doc.setFont('helvetica', 'bold');
+        doc.text('Riepilogo Percentuali di Superamento', 15, 90);
+
+        const rows = [
+          ...s.modStats.map(m => ({ label: m.label, detail: `${m.done}/${m.total} argomenti`, pct: m.pct })),
+          { label: 'Flashcard studiate', detail: `${s.fcDone}/${s.fcTotal} carte`, pct: s.fcPct },
+          { label: 'Quiz di autovalutazione', detail: `${appState.bestQuizScore}/${QUIZ_QUESTIONS.length} corrette`, pct: s.quizPct }
+        ];
+
+        let y = 102;
+        rows.forEach(r => {
+          doc.setFontSize(10);
+          doc.setFont('helvetica', 'bold');
+          doc.setTextColor(30, 41, 59);
+          doc.text(`${r.label}`, 15, y);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(100, 116, 139);
+          doc.text(`(${r.detail})`, 65, y);
+          doc.setFont('helvetica', 'bold');
+          doc.setTextColor(2, 132, 199);
+          doc.text(`${r.pct}%`, 195, y, { align: 'right' });
+
+          // Barra grafica
+          doc.setFillColor(226, 232, 240);
+          doc.roundedRect(15, y + 3, 180, 5, 2, 2, 'F');
+          if (r.pct > 0) {
+            doc.setFillColor(6, 182, 212);
+            doc.roundedRect(15, y + 3, Math.max(2, (180 * r.pct) / 100), 5, 2, 2, 'F');
+          }
+          y += 19;
+        });
+
+        // Box Risultato Complessivo
+        doc.setFillColor(15, 23, 42);
+        doc.roundedRect(15, y + 8, 180, 28, 3, 3, 'F');
+        doc.setTextColor(186, 230, 253);
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'bold');
+        doc.text('PERCENTUALE COMPLESSIVA DI SUPERAMENTO', 22, y + 18);
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(10);
+        doc.text(`Livello raggiunto: ${s.overallLevel}`, 22, y + 27);
+
+        doc.setTextColor(34, 211, 238);
+        doc.setFontSize(22);
+        doc.text(`${s.overallPct}%`, 188, y + 25, { align: 'right' });
+
+        // Footer
+        doc.setTextColor(148, 163, 184);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+        doc.text('Documento generato da SORA Academy — Uso didattico personale (non sostituisce abilitazioni ENAC).', 105, 282, { align: 'center' });
+
+        const safeFileName = `Report_SORA_${pilotName.replace(/[^a-zA-Z0-9_-]+/g, '_')}.pdf`;
+        doc.save(safeFileName);
+        showToast('Report PDF scaricato con successo!');
+      } catch (err) {
+        showToast('Errore nella creazione PDF, avvio stampa di fallback...');
+        setTimeout(() => window.print(), 400);
+      }
+    });
+
+    // Fallback Stampa / Salva PDF
+    document.getElementById('btn-print-pdf').addEventListener('click', () => {
+      window.print();
+    });
+
+    // -------------------------------------------------------------------------
+    // 9. NAVIGAZIONE A TAB
+    // -------------------------------------------------------------------------
+    function switchTab(target) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${target}`).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.className = 'tab-btn whitespace-nowrap px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-white transition-colors flex items-center gap-1.5';
+      });
+      const activeBtn = document.querySelector(`.tab-btn[data-tab="${target}"]`);
+      if (activeBtn) {
+        activeBtn.className = 'tab-btn whitespace-nowrap px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-cyan-400 text-cyan-300 transition-colors flex items-center gap-1.5';
+      }
+      if (target === 'report') renderReportPreview();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+    });
+
+    // -------------------------------------------------------------------------
+    // 10. INIZIALIZZAZIONE IMMEDIATA
+    // -------------------------------------------------------------------------
+    renderModules();
+    calculateSORA();
+    renderFlashcard();
+    renderQuizQuestion();
+    updateAllProgressUI();
+  </script>
+</body>
+</html>
+```
